@@ -18,6 +18,8 @@ final class DataGetter {
 	 */
 	protected $session;
 
+	# 2026-12-26 "Fix PHP 8.3 compatibility and PayMe response handling for 4.0.5": https://github.com/mage2pro/alignet/issues/27
+	protected $acquirerId;
 	protected $idEntCommerce;
 	protected $keywallet;
 	protected $idCommerce;
