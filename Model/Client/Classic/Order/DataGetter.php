@@ -1,43 +1,51 @@
 <?php
 namespace Dfe\Alignet\Model\Client\Classic\Order;
 use Dfe\Alignet\Cfg;
+use Dfe\Alignet\Model\Order\ExtOrderId as EOI;
+use Dfe\Alignet\Model\Session as S;
+use Magento\Framework\Stdlib\DateTime\DateTime as DT;
+use Magento\Sales\Model\Order as O;
 # 2020-12-09
 final class DataGetter {
-	 /**
-	 * @var \Dfe\Alignet\Model\Order\ExtOrderId
-	 */
+	/** @var EOI */
 	protected $extOrderIdHelper;
 
-	/**
-	 * @var \Magento\Framework\Stdlib\DateTime\DateTime
-	 */
+	/** @var DT */
 	protected $dateTime;
 
-	/**
-	 * @var \Dfe\Alignet\Model\Session
-	 */
+	/** @var S */
 	protected $session;
 
-	# 2026-12-26 "Fix PHP 8.3 compatibility and PayMe response handling for 4.0.5": https://github.com/mage2pro/alignet/issues/27
+	# 2026-12-27 "Refactor PayMe response controller and PHP 7.1-compatible test for 4.0.6": https://github.com/mage2pro/alignet/issues/28
+	/** @var string|null */
 	protected $acquirerId;
+
+	/** @var string|null */
 	protected $idEntCommerce;
+
+	/** @var string|null */
 	protected $keywallet;
+
+	/** @var string|null */
 	protected $idCommerce;
+
+	/** @var string|null */
 	protected $key;
+
+	/** @var string|null */
 	protected $modalVPOS2;
+
+	/** @var string|null */
 	protected $tipoModal;
+
+	/** @var string|null */
 	protected $currency_iso;
 
 	/**
-	 * @param \Dfe\Alignet\Model\Order\ExtOrderId $extOrderIdHelper
-	 * @param \Magento\Framework\Stdlib\DateTime\DateTime $dateTime
-	 * @param \Dfe\Alignet\Model\Session $session
+	 * 2020-12-09
+	 * 2026-12-27 "Refactor PayMe response controller and PHP 7.1-compatible test for 4.0.6": https://github.com/mage2pro/alignet/issues/28
 	 */
-	function __construct(
-		\Dfe\Alignet\Model\Order\ExtOrderId $extOrderIdHelper,
-		\Magento\Framework\Stdlib\DateTime\DateTime $dateTime,
-		\Dfe\Alignet\Model\Session $session
-	) {
+	function __construct(EOI $extOrderIdHelper, DT $dateTime, S $session) {
 		$this->extOrderIdHelper = $extOrderIdHelper;
 		$this->dateTime = $dateTime;
 		$this->session = $session;
@@ -45,10 +53,9 @@ final class DataGetter {
 
 	/**
 	 * @used-by \Dfe\Alignet\Model\Client\Classic\Order::getDataForOrderCreate()
-	 * @param \Magento\Sales\Model\Order $order
-	 * @return array
+	 * @return array(string => mixed)
 	 */
-	function getBasicData(\Magento\Sales\Model\Order $order) {
+	function getBasicData(O $order) {
 		$oid =(int)$order->getId(); /** @var int $oid */
 		$ba = $order->getBillingAddress();
 		$sa = $order->getShippingAddress();

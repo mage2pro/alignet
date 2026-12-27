@@ -1,48 +1,41 @@
 <?php
 namespace Dfe\Alignet\Controller\Classic;
+use Dfe\Alignet\Model\Session as S;
 use Magento\Checkout\Model\Session as CheckoutSession;
+use Magento\Framework\App\Action\Context as Ctx;
 use Magento\Framework\App\CsrfAwareActionInterface;
-use Magento\Framework\App\RequestInterface;
 use Magento\Framework\App\Request\InvalidRequestException;
+use Magento\Framework\App\RequestInterface as IReq;
+use Magento\Framework\DB\Adapter\AdapterInterface as IAdapter;
+use Magento\Framework\View\Result\PageFactory as PF;
 use Magento\Payment\Model\MethodInterface as IM;
+use Magento\Sales\Api\OrderRepositoryInterface as IOR;
 use Magento\Sales\Model\Order as O;
 use Magento\Sales\Model\Order\Payment as OP;
+use Magento\Sales\Model\OrderFactory as OF;
 use Throwable as Th;
 # 2020-12-09, 2025-09-23 Dmitrii Fediuk https://github.com/dmitrii-fediuk
 # "Refactor the `Alignet_Paymecheckout` module": https://github.com/innomuebles/m2/issues/10
 /** @final Unable to use the PHP «final» keyword here because of the M2 code generation. */
 class Response extends \Magento\Framework\App\Action\Action implements CsrfAwareActionInterface {
-	 /**
-	 * @var \Dfe\Alignet\Model\Session
-	 */
+	/** @var S */
 	protected $session;
 
-	/**
-	 * @var \Magento\Framework\View\Result\PageFactory
-	 */
+	/** @var PF */
 	protected $resultPageFactory;
 
-
-	/**
-	 * @var \Magento\Sales\Model\OrderFactory
-	 */
+	/** @var OF */
 	protected $_orderFactory;
+
 	# 2026-12-26 "Fix PHP 8.3 compatibility and PayMe response handling for 4.0.5": https://github.com/mage2pro/alignet/issues/27
-	/** @var \Magento\Sales\Api\OrderRepositoryInterface */
+	/** @var IOR */
 	protected $orderRepository;
 
-
 	/**
-	 * @param \Magento\Framework\App\Action\Context $context
-	 * @param \Dfe\Alignet\Model\Session $session
+	 * 2020-12-09
+	 * 2026-12-27 "Refactor PayMe response controller and PHP 7.1-compatible test for 4.0.6": https://github.com/mage2pro/alignet/issues/28
 	 */
-	function __construct(
-		\Magento\Framework\App\Action\Context $context,
-		\Dfe\Alignet\Model\Session $session,
-		\Magento\Framework\View\Result\PageFactory $resultPageFactory,
-		\Magento\Sales\Model\OrderFactory $orderFactory,
-		\Magento\Sales\Api\OrderRepositoryInterface $orderRepository
-	) {
+	function __construct(Ctx $context, S $session, PF $resultPageFactory, OF $orderFactory, IOR $orderRepository) {
 		parent::__construct($context);
 		$this->session = $session;
 		$this->resultPageFactory = $resultPageFactory;
@@ -51,28 +44,21 @@ class Response extends \Magento\Framework\App\Action\Action implements CsrfAware
 	}
 
 	/**
+	 * 2020-12-09
 	 */
 	function execute():void {
 		try {
 			$res = $this->getRequest()->getPostValue(); /** @var array(string => mixed) $res */
 			df_log_l($this, $res, dfa($res, 'purchaseOperationNumber'));
-			# 2026-12-26 "Fix PHP 8.3 compatibility and PayMe response handling for 4.0.5": https://github.com/mage2pro/alignet/issues/27
-			$raw = $res;
+			# 2026-12-27 "Refactor PayMe response controller and PHP 7.1-compatible test for 4.0.6": https://github.com/mage2pro/alignet/issues/28
+			$raw = $res; /** @var array(string => mixed) $raw */
 			$this->session->setPostdata($res);
-			$authorizationResult = trim($res['authorizationResult']) == "" ? "-" : $res['authorizationResult'];
-			$res['paymentReferenceCode'] = trim(isset($res['paymentReferenceCode'])) == "" ? "-" : $res['paymentReferenceCode'];
-			$res['purchaseVerification'] =trim(isset($res['purchaseVerification'])) == "" ? "-" : $res['purchaseVerification'];
-			$res['purchaseOperationNumber'] = str_pad($res['purchaseOperationNumber'], 8, "0", STR_PAD_LEFT);
-			$res['plan'] = trim(isset($res['plan'])) == "" ? "-" : $res['plan'];
-			$res['cuota'] =  trim(isset($res['cuota'])) == "" ? "-" : $res['cuota'];
-			$res['montoAproxCuota'] =  trim(isset($res['montoAproxCuota'])) == "" ? "-" : $res['montoAproxCuota'];
-			$res['resultadoOperacion'] =  trim(isset($res['resultadoOperacion'])) == "" ? "-" : $res['resultadoOperacion'];
-			$res['paymethod'] =  trim(isset($res['paymethod'])) == "" ? "-" : $res['paymethod'];
-			$res['fechaHora'] =  trim(isset($res['fechaHora'])) == "" ? "-" : $res['fechaHora'];
-			$res['numeroCip'] =  trim(isset($res['numeroCip'])) == "" ? "-" : $res['numeroCip'];
-			$res['brand'] =  trim(isset($res['brand'])) == "" ? "-" : $res['brand'];
-			$orderId = (int) substr($res['purchaseOperationNumber'],4,6);
-			# 2026-12-26 "Fix PHP 8.3 compatibility and PayMe response handling for 4.0.5": https://github.com/mage2pro/alignet/issues/27
+			$authorizationResult = self::field($res, 'authorizationResult'); /** @var string $authorizationResult */
+			$res['purchaseOperationNumber'] = str_pad((string)dfa($res, 'purchaseOperationNumber', ''), 8, '0', STR_PAD_LEFT);
+			foreach (['brand', 'cuota', 'fechaHora', 'montoAproxCuota', 'numeroCip', 'paymentReferenceCode', 'paymethod', 'plan', 'purchaseVerification', 'resultadoOperacion'] as $k) { /** @var string $k */
+				$res[$k] = self::field($res, $k);
+			}
+			$orderId = (int)substr($res['purchaseOperationNumber'], 4, 6); /** @var int $orderId */
 			if ($orderId && !$this->_orderFactory->create()->load($orderId)->getId()) {
 				df_log_l($this, ['error' => 'pedido inexistente', 'orderId' => $orderId], 'missing-order');
 				$this->messageManager->addErrorMessage('Tu pago no se completó y no se hizo ningún cobro. Podés intentar con otra tarjeta o escribirnos al WhatsApp 2224-2028.');
@@ -83,39 +69,22 @@ class Response extends \Magento\Framework\App\Action\Action implements CsrfAware
 					$o = df_order($orderId); /** @var O $o */
 				}
 				else {
-					df_error($res['answerMessage']);
+					df_error(dfa($res, 'answerMessage'));
 				}
-				$iso_code = $res['purchaseCurrencyCode'] ;
-				switch ($iso_code) {
-					case '840':
-						$res['purchaseCurrencyCode'] = 'USD ';
-						break;
-					case '604':
-						$res['purchaseCurrencyCode'] = 'S/ ';
-						break;
-					 case '068':
-						$res['purchaseCurrencyCode'] = ' BS ';
-						break;
-					 case '188':
-						$res['purchaseCurrencyCode'] = 'CRC ';
-						break;
-					default:
-						$res['purchaseCurrencyCode'] = 'USD';
-						break;
-				}
-				$res['orden'] =  $orderId;
-				# 2026-12-26 "Fix PHP 8.3 compatibility and PayMe response handling for 4.0.5": https://github.com/mage2pro/alignet/issues/27
+				$isoCode = (string)dfa($res, 'purchaseCurrencyCode', ''); /** @var string $isoCode */
+				$res['purchaseCurrencyCode'] = dfa(['068' => ' BS ', '188' => 'CRC ', '604' => 'S/ ', '840' => 'USD '], $isoCode, 'USD');
+				$res['orden'] = $orderId;
 				try {
-					$usd = '840' === (string)dfa($raw, 'purchaseCurrencyCode');
-					$pfx = $usd ? 'payment/payme_gateway/pos_parameters_dolares/' : 'payment/payme_gateway/pos_parameters_soles/';
-					$sfx = $usd ? '_dls' : '';
-					$pvRecv = strtolower(trim((string)dfa($raw, 'purchaseVerification')));
+					$usd = '840' === (string)dfa($raw, 'purchaseCurrencyCode'); /** @var bool $usd */
+					$pfx = $usd ? 'payment/payme_gateway/pos_parameters_dolares/' : 'payment/payme_gateway/pos_parameters_soles/'; /** @var string $pfx */
+					$sfx = $usd ? '_dls' : ''; /** @var string $sfx */
+					$pvRecv = strtolower(trim((string)dfa($raw, 'purchaseVerification', ''))); /** @var string $pvRecv */
 					$pvCalc = hash('sha512',
 						df_cfg($pfx . 'payme_adquir_id' . $sfx) . df_cfg($pfx . 'payme_comerce_id' . $sfx)
 						. dfa($raw, 'purchaseOperationNumber') . dfa($raw, 'purchaseAmount') . dfa($raw, 'purchaseCurrencyCode')
 						. dfa($raw, 'authorizationResult') . df_cfg($pfx . 'payme_vpos_id' . $sfx)
-					);
-					if ('' === $pvRecv) {
+					); /** @var string $pvCalc */
+					if (df_nes($pvRecv)) {
 						df_log_l($this, ['ar' => $authorizationResult, 'firma' => 'vacia', 'orderId' => $orderId], 'signature');
 					}
 					elseif (!hash_equals($pvCalc, $pvRecv)) {
@@ -125,44 +94,10 @@ class Response extends \Magento\Framework\App\Action\Action implements CsrfAware
 					}
 				}
 				catch (Th $sigE) {df_log($sigE);}
-				$objectManager = \Magento\Framework\App\ObjectManager::getInstance();
-				$resource = $objectManager->get('Magento\Framework\App\ResourceConnection');
-				$connection = $resource->getConnection();
-				$tableName = $resource->getTableName('payme_log');
-				# 2026-12-26 "Fix PHP 8.3 compatibility and PayMe response handling for 4.0.5": https://github.com/mage2pro/alignet/issues/27
-				$connection->delete($tableName, ['purchaseOperationNumber = ?' => $orderId]);
-				$connection->insert($tableName, [
-					'authorizationCode' => (string)($res['authorizationCode'] ?? '')
-					,'authorizationResult' => (string)($res['authorizationResult'] ?? '')
-					,'bin' => (string)($res['bin'] ?? '')
-					,'brand' => (string)($res['brand'] ?? '')
-					,'cuota' => (string)($res['cuota'] ?? '')
-					,'errorCode' => (string)($res['errorCode'] ?? '')
-					,'errorMessage' => (string)($res['errorMessage'] ?? '')
-					,'fechaHora' => (string)($res['fechaHora'] ?? '')
-					,'id_order' => $orderId
-					,'montoAproxCuota' => (string)($res['montoAproxCuota'] ?? '')
-					,'numeroCip' => (string)($res['numeroCip'] ?? '')
-					,'paymentReferenceCode' => (string)($res['paymentReferenceCode'] ?? '')
-					,'paymethod' => (string)($res['paymethod'] ?? '')
-					,'plan' => (string)($res['plan'] ?? '')
-					,'purchaseAmount' => (string)($res['purchaseAmount'] ?? '')
-					,'purchaseCurrencyCode' => (string)($res['purchaseCurrencyCode'] ?? '')
-					,'purchaseOperationNumber' => (string)($res['purchaseOperationNumber'] ?? '')
-					,'purchaseVerification' => (string)($res['purchaseVerification'] ?? '')
-					,'reserved1' => (string)($res['reserved1'] ?? '')
-					,'reserved10' => (string)($res['reserved10'] ?? '')
-					,'reserved2' => (string)($res['reserved2'] ?? '')
-					,'reserved3' => (string)($res['reserved3'] ?? '')
-					,'reserved4' => (string)($res['reserved4'] ?? '')
-					,'reserved5' => (string)($res['reserved5'] ?? '')
-					,'reserved6' => (string)($res['reserved6'] ?? '')
-					,'reserved7' => (string)($res['reserved7'] ?? '')
-					,'reserved8' => (string)($res['reserved8'] ?? '')
-					,'reserved9' => (string)($res['reserved9'] ?? '')
-					,'resultadoOperacion' => (string)($res['resultadoOperacion'] ?? '')
-				]);
-				if ($authorizationResult == '00') {
+				$this->logPayme($res, $orderId);
+				$errCod = self::field($res, 'errorCode'); /** @var string $errCod */
+				$errMsg = self::field($res, 'errorMessage'); /** @var string $errMsg */
+				if ('00' === $authorizationResult) {
 					$op = dfp($o); /** @var OP $op */
 					dfp_action($op, IM::ACTION_AUTHORIZE_CAPTURE);
 					$o->save();
@@ -171,70 +106,55 @@ class Response extends \Magento\Framework\App\Action\Action implements CsrfAware
 					}
 					$res = [
 						'msgFecha' => "Este pedido fue generado el {$res['txDateTime']}, en breve recibirá un correo a {$res['shippingEmail']} con la confirmación del pago el cual debe imprimir y/o guardar"
-						,'msgNumeroOP' => 'Su transacción con número de pedido '.$res['purchaseOperationNumber'].' fue autorizada con éxito.'
+						,'msgNumeroOP' => 'Su transacción con número de pedido ' . $res['purchaseOperationNumber'] . ' fue autorizada con éxito.'
 						,'responseMSG' => 'Transacción Autorizada'
 						,'titleColor' => 'success'
 					] + $res;
-					/*$o->setState(O::STATE_PROCESSING)->save();
-					$o->setStatus(O::STATE_PROCESSING)->save();
-					$o->addStatusToHistory($o->getStatus(), 'El pedido ha sido procesado Correctamente');
-					$objectManager = \Magento\Framework\App\ObjectManager::getInstance();
-					$objectManager->create('Magento\Sales\Model\OrderNotifier')->notify($o);
-					$o->save();*/
 				}
-				elseif ($authorizationResult == '01') {
-					$fechaHora = date("d/m/Y H:i:s");
-					$res['msgNumeroOP'] = 'Su transacción con número de pedido '.$res['purchaseOperationNumber'].' fue Denegada.  Tener presente que esta operación NO HA GENERADO NINGUN COBRO en su tarjeta.';
+				elseif ('01' === $authorizationResult) {
+					$res['msgNumeroOP'] = 'Su transacción con número de pedido ' . $res['purchaseOperationNumber'] . ' fue Denegada.  Tener presente que esta operación NO HA GENERADO NINGUN COBRO en su tarjeta.';
 					$res['responseMSG'] = 'Transacción Denegada';
 					$res['titleColor'] = 'danger';
 					$o->setState(O::STATE_CANCELED)->save();
 					$o->setStatus(O::STATE_CANCELED)->save();
-					# 2026-12-26 "Fix PHP 8.3 compatibility and PayMe response handling for 4.0.5": https://github.com/mage2pro/alignet/issues/27
-					$o->addStatusToHistory($o->getStatus(), 'Pago DENEGADO por el banco (resultado 01). Código ' . trim((string)($res['errorCode'] ?? '-')) . ': ' . ($res['errorMessage'] ?? '-'));
+					$o->addStatusToHistory($o->getStatus(), "Pago DENEGADO por el banco (resultado 01). Código $errCod: $errMsg");
 					$o->save();
 				}
-				elseif ($authorizationResult == '05') {
-					$res['msgFecha'] ='-';
-					$res['answerMessage'] ='Transacción Cancelada';
-					$res['msgNumeroOP'] = 'Su transacción con número de pedido '.$res['purchaseOperationNumber'].' fue Cancelada. Tener presente que esta operación NO HA GENERADO NINGUN COBRO en su tarjeta.';
+				elseif ('05' === $authorizationResult) {
+					$res['msgFecha'] = '-';
+					$res['answerMessage'] = 'Transacción Cancelada';
+					$res['msgNumeroOP'] = 'Su transacción con número de pedido ' . $res['purchaseOperationNumber'] . ' fue Cancelada. Tener presente que esta operación NO HA GENERADO NINGUN COBRO en su tarjeta.';
 					$res['responseMSG'] = 'Transacción Cancelada';
 					$res['titleColor'] = 'danger';
 					$o->setState(O::STATE_CANCELED)->save();
 					$o->setStatus(O::STATE_CANCELED)->save();
-					# 2026-12-26 "Fix PHP 8.3 compatibility and PayMe response handling for 4.0.5": https://github.com/mage2pro/alignet/issues/27
-					$o->addStatusToHistory($o->getStatus(), 'Pago CANCELADO o rechazado en PayMe (resultado 05). Código ' . trim((string)($res['errorCode'] ?? '-')) . ': ' . ($res['errorMessage'] ?? '-'));
+					$o->addStatusToHistory($o->getStatus(), "Pago CANCELADO o rechazado en PayMe (resultado 05). Código $errCod: $errMsg");
 					$o->save();
 				}
-				elseif ($authorizationResult == '03') {
-					if ($res['brand'] == 6 || $res['brand'] == 25) {
-						$res['brand'] = "PAGO EFECTIVO";
-					}
-					elseif ($res['brand'] == 7 || $res['brand']== 34) {
-						$res['brand'] = "SAFETYPAY";
-					}
-					else {
-						$res['brand'] = "-";
-					}
+				elseif ('03' === $authorizationResult) {
+					$brand = $res['brand']; /** @var string|int $brand */
+					$res['brand'] = in_array($brand, [6, 25, '6', '25'], true)
+						? 'PAGO EFECTIVO'
+						: (in_array($brand, [7, 34, '7', '34'], true) ? 'SAFETYPAY' : '-')
+					;
 					$res['msgFecha'] = '-';
-					$res['answerMessage'] ='Transacción Pendiente';
-					$res['msgNumeroOP'] = 'Su transacción '.$res['purchaseOperationNumber'].' se encuentra pendiente de pago. Por favor acérquese a la agencia bancaria más cercana para realizar el pago con el siguiente código: <p class="pagoefectivo-cip">CIP: <b> '.$res['numeroCip'].'</b></p>';
+					$res['answerMessage'] = 'Transacción Pendiente';
+					$res['msgNumeroOP'] = 'Su transacción ' . $res['purchaseOperationNumber'] . ' se encuentra pendiente de pago. Por favor acérquese a la agencia bancaria más cercana para realizar el pago con el siguiente código: <p class="pagoefectivo-cip">CIP: <b> ' . $res['numeroCip'] . '</b></p>';
 					$res['responseMSG'] = 'Transacción Pendiente';
 					$res['titleColor'] = 'success';
 					$o->setState(O::STATE_PENDING_PAYMENT)->save();
 					$o->setStatus(O::STATE_PENDING_PAYMENT)->save();
-					# 2026-12-26 "Fix PHP 8.3 compatibility and PayMe response handling for 4.0.5": https://github.com/mage2pro/alignet/issues/27
-					$o->addStatusToHistory($o->getStatus(), 'Pago PENDIENTE (resultado 03, CIP ' . $res['numeroCip'] . ').');
+					$o->addStatusToHistory($o->getStatus(), "Pago PENDIENTE (resultado 03, CIP {$res['numeroCip']}).");
 					$o->save();
 				}
 				else {
 					$res['msgFecha'] = '-';
 					$res['responseMSG'] = 'Incompleta';
 					$res['titleColor'] = 'danger';
-					$res['msgNumeroOP'] = 'Su transacción con número de pedido '.$res['purchaseOperationNumber'].' fue Incompleta. Tener presente que esta operación NO HA GENERADO NINGUN COBRO en su tarjeta.';
+					$res['msgNumeroOP'] = 'Su transacción con número de pedido ' . $res['purchaseOperationNumber'] . ' fue Incompleta. Tener presente que esta operación NO HA GENERADO NINGUN COBRO en su tarjeta.';
 					$o->setState(O::STATE_CANCELED)->save();
 					$o->setStatus(O::STATE_CANCELED)->save();
-					# 2026-12-26 "Fix PHP 8.3 compatibility and PayMe response handling for 4.0.5": https://github.com/mage2pro/alignet/issues/27
-					$o->addStatusToHistory($o->getStatus(), 'Pago INCOMPLETO (resultado ' . $authorizationResult . '). Código ' . trim((string)($res['errorCode'] ?? '-')) . ': ' . ($res['errorMessage'] ?? '-'));
+					$o->addStatusToHistory($o->getStatus(), "Pago INCOMPLETO (resultado $authorizationResult). Código $errCod: $errMsg");
 					$o->save();
 				}
 				$oid = (int)df_request_o()->getPost('purchaseOperationNumber'); /** @var int $oid */
@@ -255,27 +175,90 @@ class Response extends \Magento\Framework\App\Action\Action implements CsrfAware
 				}
 				else {
 					$ss->restoreQuote();
-					# 2026-12-26 "Fix PHP 8.3 compatibility and PayMe response handling for 4.0.5": https://github.com/mage2pro/alignet/issues/27
 					$this->messageManager->addErrorMessage('Tu pago no se completó y no se hizo ningún cobro. Podés intentar con otra tarjeta o escribirnos al WhatsApp 2224-2028.');
-					$pfCod = substr(preg_replace('/[^A-Za-z0-9]/', '', (string)($res['errorCode'] ?? '')), 0, 6);
-					setcookie('pago_fallido', '' !== $pfCod ? $pfCod : 'x', ['expires' => time() + 300, 'httponly' => false, 'path' => '/', 'samesite' => 'Lax', 'secure' => true]);
+					$pfCod = substr((string)preg_replace('/[^A-Za-z0-9]/', '', (string)dfa($res, 'errorCode', '')), 0, 6); /** @var string $pfCod */
+					$pfVal = df_nes($pfCod) ? 'x' : $pfCod; /** @var string $pfVal */
+					if (version_compare(PHP_VERSION, '7.3.0', '>=')) {
+						setcookie('pago_fallido', $pfVal, ['expires' => time() + 300, 'httponly' => false, 'path' => '/', 'samesite' => 'Lax', 'secure' => true]);
+					}
+					else {
+						setcookie('pago_fallido', $pfVal, time() + 300, '/; samesite=Lax', '', true, false);
+					}
 					df_redirect('checkout', ['_fragment' => 'payment', '_query' => ['cod' => $pfCod, 'pago' => 'fallido']]);
 				}
 			}
 		}
-		catch (\Exception $e) {
+		catch (Th $e) {
 			df_log($e);
 			throw $e;
 		}
 	}
 
-	function createCsrfValidationException(RequestInterface $request): ?InvalidRequestException
-	{
-		return null;
+	/**
+	 * 2026-12-27 "Refactor PayMe response controller and PHP 7.1-compatible test for 4.0.6": https://github.com/mage2pro/alignet/issues/28
+	 * @used-by self::execute()
+	 * @used-by \Dfe\Alignet\Test\CaseT\Response::t02()
+	 * @param array(string => mixed) $res
+	 */
+	function logPayme(array $res, int $oid, IAdapter $conn = null, string $table = ''):void {
+		$c = $conn ?: df_conn(); /** @var IAdapter $c */
+		$t = $table ?: df_table('payme_log'); /** @var string $t */
+		$c->delete($t, ['purchaseOperationNumber = ?' => $oid]);
+		$s = function(string $k) use($res):string {return (string)dfa($res, $k, '');};
+		$c->insert($t, [
+			'authorizationCode' => $s('authorizationCode')
+			,'authorizationResult' => $s('authorizationResult')
+			,'bin' => $s('bin')
+			,'brand' => $s('brand')
+			,'cuota' => $s('cuota')
+			,'errorCode' => $s('errorCode')
+			,'errorMessage' => $s('errorMessage')
+			,'fechaHora' => $s('fechaHora')
+			,'id_order' => $oid
+			,'montoAproxCuota' => $s('montoAproxCuota')
+			,'numeroCip' => $s('numeroCip')
+			,'paymentReferenceCode' => $s('paymentReferenceCode')
+			,'paymethod' => $s('paymethod')
+			,'plan' => $s('plan')
+			,'purchaseAmount' => $s('purchaseAmount')
+			,'purchaseCurrencyCode' => $s('purchaseCurrencyCode')
+			,'purchaseOperationNumber' => $s('purchaseOperationNumber')
+			,'purchaseVerification' => $s('purchaseVerification')
+			,'reserved1' => $s('reserved1')
+			,'reserved10' => $s('reserved10')
+			,'reserved2' => $s('reserved2')
+			,'reserved3' => $s('reserved3')
+			,'reserved4' => $s('reserved4')
+			,'reserved5' => $s('reserved5')
+			,'reserved6' => $s('reserved6')
+			,'reserved7' => $s('reserved7')
+			,'reserved8' => $s('reserved8')
+			,'reserved9' => $s('reserved9')
+			,'resultadoOperacion' => $s('resultadoOperacion')
+		]);
 	}
 
-	function validateForCsrf(RequestInterface $request): ?bool
-	{
-		return true;
+	/**
+	 * 2020-12-09
+	 * @override
+	 * @see \Magento\Framework\App\CsrfAwareActionInterface::createCsrfValidationException()
+	 */
+	function createCsrfValidationException(IReq $request):?InvalidRequestException {return null;}
+
+	/**
+	 * 2020-12-09
+	 * @override
+	 * @see \Magento\Framework\App\CsrfAwareActionInterface::validateForCsrf()
+	 */
+	function validateForCsrf(IReq $request):?bool {return true;}
+
+	/**
+	 * 2026-12-27 "Refactor PayMe response controller and PHP 7.1-compatible test for 4.0.6": https://github.com/mage2pro/alignet/issues/28
+	 * @used-by self::execute()
+	 * @param array(string => mixed) $a
+	 */
+	private static function field(array $a, string $k, string $d = '-'):string {
+		$v = trim((string)dfa($a, $k, '')); /** @var string $v */
+		return df_nes($v) ? $d : $v;
 	}
 }

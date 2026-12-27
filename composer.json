@@ -1,6 +1,6 @@
 {
 	"name": "mage2pro/alignet"
-	,"version": "4.0.5"
+	,"version": "4.0.6"
 	,"description": "The Alignet payment service integration with Magento 2"
 	,"type": "magento2-module"
 	,"homepage": "https://github.com/mage2pro/alignet"
@@ -17,7 +17,7 @@
 			"homepage": "https://www.alignet.com"
 		}
 	]
-	,"require": {"mage2pro/core": ">=11.4.9"}
+	,"require": {"mage2pro/core": ">=11.6.3", "php": ">=7.1.0"}
 	,"autoload": {"files": ["registration.php"], "psr-4": {"Dfe\\Alignet\\": ""}}
 	,"keywords": [
 		"3D Secure"
