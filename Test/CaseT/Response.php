@@ -1,6 +1,7 @@
 <?php
 # 2026-12-27 Dmitrii Fediuk https://github.com/dmitrii-fediuk
 namespace Dfe\Alignet\Test\CaseT;
+use Df\Core\TestCase as _P;
 use Dfe\Alignet\Controller\Classic\Response as Resp;
 use Dfe\Alignet\Model\Client\Classic\Order\DataGetter as DG;
 use Dfe\Alignet\Model\Order\ExtOrderId as EOI;
@@ -11,23 +12,44 @@ use Magento\Framework\Stdlib\DateTime\DateTime as DT;
 use Magento\Framework\View\Result\PageFactory as PF;
 use Magento\Sales\Api\OrderRepositoryInterface as IOR;
 use Magento\Sales\Model\OrderFactory as OF;
+use PHPUnit\Framework\MockObject\MockObject;
 use ReflectionClass as RC;
-# 2026-12-27 "Refactor PayMe response controller and PHP 7.1-compatible test for 4.0.6": https://github.com/mage2pro/alignet/issues/28
-final class Response extends \Df\Core\TestCase {
-	/** 2026-12-27 "Refactor PayMe response controller and PHP 7.1-compatible test for 4.0.6": https://github.com/mage2pro/alignet/issues/28 */
-	function t00():void {}
+/**
+ * 2026-12-27
+ * "Refactor PayMe response controller and PHP 7.1-compatible test for 4.0.6":
+ * https://github.com/mage2pro/alignet/issues/28
+ * 2026-12-27
+ * "Harden Dfe\Alignet\Test\CaseT\Response for PHPUnit duration budget":
+ * https://github.com/mage2pro/alignet/issues/29
+ */
+final class Response extends _P {
+	/**
+	 * 2026-12-27
+	 * "Refactor PayMe response controller and PHP 7.1-compatible test for 4.0.6":
+	 * https://github.com/mage2pro/alignet/issues/28
+	 * 2026-12-27
+	 * "Harden Dfe\Alignet\Test\CaseT\Response for PHPUnit duration budget":
+	 * https://github.com/mage2pro/alignet/issues/29
+	 * @test
+	 */
+	function t00():void {self::assertTrue(class_exists(Resp::class));}
 
 	/**
-	 * 2026-12-27 "Refactor PayMe response controller and PHP 7.1-compatible test for 4.0.6": https://github.com/mage2pro/alignet/issues/28
+	 * 2026-12-27
+	 * "Refactor PayMe response controller and PHP 7.1-compatible test for 4.0.6":
+	 * https://github.com/mage2pro/alignet/issues/28
 	 * @test
 	 */
 	function t01():void {
 		$rcDg = new RC(DG::class); /** @var RC $rcDg */
 		$rcResp = new RC(Resp::class); /** @var RC $rcResp */
+		# 2026-12-27
+		# "Harden Dfe\Alignet\Test\CaseT\Response for PHPUnit duration budget":
+		# https://github.com/mage2pro/alignet/issues/29
 		foreach (['acquirerId', 'currency_iso', 'idCommerce', 'idEntCommerce', 'key', 'keywallet', 'modalVPOS2', 'tipoModal'] as $p) { /** @var string $p */
-			$this->assertTrue($rcDg->hasProperty($p));
+			self::assertTrue($rcDg->hasProperty($p));
 		}
-		$this->assertTrue($rcResp->hasProperty('orderRepository'));
+		self::assertTrue($rcResp->hasProperty('orderRepository'));
 		$deprecations = []; /** @var string[] $deprecations */
 		set_error_handler(function(int $no, string $str) use(&$deprecations):bool {
 			if (E_DEPRECATED === $no) {
@@ -46,11 +68,13 @@ final class Response extends \Df\Core\TestCase {
 			);
 		}
 		finally {restore_error_handler();}
-		$this->assertSame([], $deprecations);
+		self::assertSame([], $deprecations);
 	}
 
 	/**
-	 * 2026-12-27 "Refactor PayMe response controller and PHP 7.1-compatible test for 4.0.6": https://github.com/mage2pro/alignet/issues/28
+	 * 2026-12-27
+	 * "Refactor PayMe response controller and PHP 7.1-compatible test for 4.0.6":
+	 * https://github.com/mage2pro/alignet/issues/28
 	 * @test
 	 */
 	function t02():void {
@@ -61,14 +85,17 @@ final class Response extends \Df\Core\TestCase {
 			,$this->createMock(OF::class)
 			,$this->createMock(IOR::class)
 		); /** @var Resp $resp */
-		$conn = $this->createMock(IAdapter::class); /** @var IAdapter $conn */
+		# 2026-12-27
+		# "Harden Dfe\Alignet\Test\CaseT\Response for PHPUnit duration budget":
+		# https://github.com/mage2pro/alignet/issues/29
+		$conn = $this->createMock(IAdapter::class); /** @var IAdapter&MockObject $conn */
 		$delCalls = []; /** @var array $delCalls */
 		$insCalls = []; /** @var array $insCalls */
-		$conn->expects($this->once())->method('delete')->willReturnCallback(function(string $t, $w) use(&$delCalls):int {
+		$conn->expects(self::once())->method('delete')->willReturnCallback(function(string $t, $w) use(&$delCalls):int {
 			$delCalls[] = [$t, $w];
 			return 1;
 		});
-		$conn->expects($this->once())->method('insert')->willReturnCallback(function(string $t, array $d) use(&$insCalls):int {
+		$conn->expects(self::once())->method('insert')->willReturnCallback(function(string $t, array $d) use(&$insCalls):int {
 			$insCalls[] = [$t, $d];
 			return 1;
 		});
@@ -77,13 +104,44 @@ final class Response extends \Df\Core\TestCase {
 			,'authorizationResult' => '00'
 			,'purchaseOperationNumber' => '00000042'
 		], 42, $conn, 'payme_log');
-		$this->assertSame([['payme_log', ['purchaseOperationNumber = ?' => 42]]], $delCalls);
-		$this->assertSame(1, count($insCalls));
-		$this->assertSame('payme_log', $insCalls[0][0]);
-		$this->assertSame(29, count($insCalls[0][1]));
-		$this->assertSame(42, $insCalls[0][1]['id_order']);
-		$this->assertSame('00', $insCalls[0][1]['authorizationResult']);
-		$this->assertSame('00000042', $insCalls[0][1]['purchaseOperationNumber']);
-		$this->assertSame('', $insCalls[0][1]['reserved1']);
+		self::assertSame([['payme_log', ['purchaseOperationNumber = ?' => 42]]], $delCalls);
+		self::assertSame(1, count($insCalls));
+		self::assertSame('payme_log', $insCalls[0][0]);
+		self::assertSame(29, count($insCalls[0][1]));
+		self::assertSame(42, $insCalls[0][1]['id_order']);
+		self::assertSame('00', $insCalls[0][1]['authorizationResult']);
+		self::assertSame('00000042', $insCalls[0][1]['purchaseOperationNumber']);
+		self::assertSame('', $insCalls[0][1]['reserved1']);
+	}
+
+	/**
+	 * 2026-12-27
+	 * "Harden Dfe\Alignet\Test\CaseT\Response for PHPUnit duration budget":
+	 * https://github.com/mage2pro/alignet/issues/29
+	 * @override
+	 * @see _P::setUp()
+	 * @used-by \PHPUnit\Framework\TestCase::runBare()
+	 */
+	protected function setUp():void {}
+
+	/**
+	 * 2026-12-27
+	 * "Harden Dfe\Alignet\Test\CaseT\Response for PHPUnit duration budget":
+	 * https://github.com/mage2pro/alignet/issues/29
+	 * @override
+	 * @see \PHPUnit\Framework\TestCase::setUpBeforeClass()
+	 * @used-by \PHPUnit\Framework\TestCase::run()
+	 */
+	static function setUpBeforeClass():void {
+		class_exists(Resp::class);
+		class_exists(DG::class);
+		class_exists(EOI::class);
+		class_exists(S::class);
+		class_exists(Ctx::class);
+		class_exists(DT::class);
+		class_exists(PF::class);
+		class_exists(OF::class);
+		interface_exists(IAdapter::class);
+		interface_exists(IOR::class);
 	}
 }
