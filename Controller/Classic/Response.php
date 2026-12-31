@@ -4,9 +4,11 @@ use Dfe\Alignet\Model\Session as S;
 use Magento\Checkout\Model\Session as CheckoutSession;
 use Magento\Framework\App\Action\Context as Ctx;
 use Magento\Framework\App\CsrfAwareActionInterface;
+use Magento\Framework\App\Request\Http as RequestHttp;
 use Magento\Framework\App\Request\InvalidRequestException;
 use Magento\Framework\App\RequestInterface as IReq;
 use Magento\Framework\DB\Adapter\AdapterInterface as IAdapter;
+use Magento\Framework\DB\Adapter\Pdo\Mysql;
 use Magento\Framework\View\Result\PageFactory as PF;
 use Magento\Payment\Model\MethodInterface as IM;
 use Magento\Sales\Api\OrderRepositoryInterface as IOR;
@@ -34,6 +36,8 @@ class Response extends \Magento\Framework\App\Action\Action implements CsrfAware
 	/**
 	 * 2020-12-09
 	 * 2026-12-27 "Refactor PayMe response controller and PHP 7.1-compatible test for 4.0.6": https://github.com/mage2pro/alignet/issues/28
+	 * @used-by \Dfe\Alignet\Test\CaseT\Response::t01()
+	 * @used-by \Dfe\Alignet\Test\CaseT\Response::t02()
 	 */
 	function __construct(Ctx $context, S $session, PF $resultPageFactory, OF $orderFactory, IOR $orderRepository) {
 		parent::__construct($context);
@@ -45,14 +49,27 @@ class Response extends \Magento\Framework\App\Action\Action implements CsrfAware
 
 	/**
 	 * 2020-12-09
+	 * 2026-12-31
+	 * "Clean up Alignet Response controller and test to mage2pro conventions":
+	 * https://github.com/mage2pro/alignet/issues/30
+	 * @override
+	 * @see \Magento\Framework\App\ActionInterface::execute()
+	 * @used-by \Magento\Framework\App\Action\Action::dispatch()
 	 */
-	function execute():void {
+	function execute() {
 		try {
-			$res = $this->getRequest()->getPostValue(); /** @var array(string => mixed) $res */
+			# 2026-12-31
+			# "Clean up Alignet Response controller and test to mage2pro conventions":
+			# https://github.com/mage2pro/alignet/issues/30
+			$req = $this->getRequest(); /** @var RequestHttp $req */
+			$res = $req->getPostValue(); /** @var array(string => mixed) $res */
 			df_log_l($this, $res, dfa($res, 'purchaseOperationNumber'));
 			# 2026-12-27 "Refactor PayMe response controller and PHP 7.1-compatible test for 4.0.6": https://github.com/mage2pro/alignet/issues/28
 			$raw = $res; /** @var array(string => mixed) $raw */
-			$this->session->setPostdata($res);
+			# 2026-12-31
+			# "Clean up Alignet Response controller and test to mage2pro conventions":
+			# https://github.com/mage2pro/alignet/issues/30
+			$this->session->__call('setPostdata', [$res]);
 			$authorizationResult = self::field($res, 'authorizationResult'); /** @var string $authorizationResult */
 			$res['purchaseOperationNumber'] = str_pad((string)dfa($res, 'purchaseOperationNumber', ''), 8, '0', STR_PAD_LEFT);
 			foreach (['brand', 'cuota', 'fechaHora', 'montoAproxCuota', 'numeroCip', 'paymentReferenceCode', 'paymethod', 'plan', 'purchaseVerification', 'resultadoOperacion'] as $k) { /** @var string $k */
@@ -65,12 +82,13 @@ class Response extends \Magento\Framework\App\Action\Action implements CsrfAware
 				$this->_redirect('checkout/cart');
 			}
 			else {
-				if ($orderId) {
-					$o = df_order($orderId); /** @var O $o */
-				}
-				else {
+				# 2026-12-31
+				# "Clean up Alignet Response controller and test to mage2pro conventions":
+				# https://github.com/mage2pro/alignet/issues/30
+				if (!$orderId) {
 					df_error(dfa($res, 'answerMessage'));
 				}
+				$o = df_order($orderId); /** @var O $o */
 				$isoCode = (string)dfa($res, 'purchaseCurrencyCode', ''); /** @var string $isoCode */
 				$res['purchaseCurrencyCode'] = dfa(['068' => ' BS ', '188' => 'CRC ', '604' => 'S/ ', '840' => 'USD '], $isoCode, 'USD');
 				$res['orden'] = $orderId;
@@ -157,7 +175,11 @@ class Response extends \Magento\Framework\App\Action\Action implements CsrfAware
 					$o->addStatusToHistory($o->getStatus(), "Pago INCOMPLETO (resultado $authorizationResult). Código $errCod: $errMsg");
 					$o->save();
 				}
-				$oid = (int)df_request_o()->getPost('purchaseOperationNumber'); /** @var int $oid */
+				# 2026-12-31
+				# "Clean up Alignet Response controller and test to mage2pro conventions":
+				# https://github.com/mage2pro/alignet/issues/30
+				$req2 = df_request_o(); /** @var RequestHttp $req2 */
+				$oid = (int)$req2->getPost('purchaseOperationNumber'); /** @var int $oid */
 				$o = df_order($oid); /** @var O $o */
 				$cid = (int)$o->getCustomerId(); /** @var int $cid */
 				if ($cid) {
@@ -165,11 +187,14 @@ class Response extends \Magento\Framework\App\Action\Action implements CsrfAware
 					df_customer_session()->regenerateId();
 				}
 				$ss = df_checkout_session(); /** @var CheckoutSession $ss */
-				$ss->setLastQuoteId($o->getQuoteId());
-				$ss->setLastSuccessQuoteId($o->getQuoteId());
-				$ss->setLastRealOrderId($o->getIncrementId());
-				$ss->setLastOrderId($o->getId());
-				$ss->setLastOrderStatus($o->getStatus());
+				# 2026-12-31
+				# "Clean up Alignet Response controller and test to mage2pro conventions":
+				# https://github.com/mage2pro/alignet/issues/30
+				$ss->__call('setLastQuoteId', [$o->getQuoteId()]);
+				$ss->__call('setLastSuccessQuoteId', [$o->getQuoteId()]);
+				$ss->__call('setLastRealOrderId', [$o->getIncrementId()]);
+				$ss->__call('setLastOrderId', [$o->getId()]);
+				$ss->__call('setLastOrderStatus', [$o->getStatus()]);
 				if ('00' === $authorizationResult) {
 					df_redirect_to_success();
 				}
@@ -192,18 +217,28 @@ class Response extends \Magento\Framework\App\Action\Action implements CsrfAware
 			df_log($e);
 			throw $e;
 		}
+		# 2026-12-31
+		# "Clean up Alignet Response controller and test to mage2pro conventions":
+		# https://github.com/mage2pro/alignet/issues/30
+		return $this->getResponse();
 	}
 
 	/**
 	 * 2026-12-27 "Refactor PayMe response controller and PHP 7.1-compatible test for 4.0.6": https://github.com/mage2pro/alignet/issues/28
+	 * 2026-12-31
+	 * "Clean up Alignet Response controller and test to mage2pro conventions":
+	 * https://github.com/mage2pro/alignet/issues/30
 	 * @used-by self::execute()
 	 * @used-by \Dfe\Alignet\Test\CaseT\Response::t02()
 	 * @param array(string => mixed) $res
 	 */
-	function logPayme(array $res, int $oid, IAdapter $conn = null, string $table = ''):void {
-		$c = $conn ?: df_conn(); /** @var IAdapter $c */
+	function logPayme(array $res, int $oid, ?IAdapter $conn = null, string $table = ''):void {
+		# 2026-12-31
+		# "Clean up Alignet Response controller and test to mage2pro conventions":
+		# https://github.com/mage2pro/alignet/issues/30
+		$c = $conn ?: df_conn(); /** @var IAdapter|Mysql $c */
 		$t = $table ?: df_table('payme_log'); /** @var string $t */
-		$c->delete($t, ['purchaseOperationNumber = ?' => $oid]);
+		$c->delete($t, ['? = purchaseOperationNumber' => $oid]);
 		$s = function(string $k) use($res):string {return (string)dfa($res, $k, '');};
 		$c->insert($t, [
 			'authorizationCode' => $s('authorizationCode')
@@ -241,14 +276,16 @@ class Response extends \Magento\Framework\App\Action\Action implements CsrfAware
 	/**
 	 * 2020-12-09
 	 * @override
-	 * @see \Magento\Framework\App\CsrfAwareActionInterface::createCsrfValidationException()
+	 * @see CsrfAwareActionInterface::createCsrfValidationException()
+	 * @used-by \Magento\Framework\App\Request\CsrfValidator::validateRequest()
 	 */
 	function createCsrfValidationException(IReq $request):?InvalidRequestException {return null;}
 
 	/**
 	 * 2020-12-09
 	 * @override
-	 * @see \Magento\Framework\App\CsrfAwareActionInterface::validateForCsrf()
+	 * @see CsrfAwareActionInterface::validateForCsrf()
+	 * @used-by \Magento\Framework\App\Request\CsrfValidator::validateRequest()
 	 */
 	function validateForCsrf(IReq $request):?bool {return true;}
 

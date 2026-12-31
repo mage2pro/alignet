@@ -1,6 +1,6 @@
 {
 	"name": "mage2pro/alignet"
-	,"version": "4.0.7"
+	,"version": "4.0.8"
 	,"description": "The Alignet payment service integration with Magento 2"
 	,"type": "magento2-module"
 	,"homepage": "https://github.com/mage2pro/alignet"

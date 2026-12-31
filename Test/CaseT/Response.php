@@ -12,6 +12,7 @@ use Magento\Framework\Stdlib\DateTime\DateTime as DT;
 use Magento\Framework\View\Result\PageFactory as PF;
 use Magento\Sales\Api\OrderRepositoryInterface as IOR;
 use Magento\Sales\Model\OrderFactory as OF;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\MockObject\MockObject;
 use ReflectionClass as RC;
 /**
@@ -30,16 +31,24 @@ final class Response extends _P {
 	 * 2026-12-27
 	 * "Harden Dfe\Alignet\Test\CaseT\Response for PHPUnit duration budget":
 	 * https://github.com/mage2pro/alignet/issues/29
+	 * 2026-12-31
+	 * "Clean up Alignet Response controller and test to mage2pro conventions":
+	 * https://github.com/mage2pro/alignet/issues/30
 	 * @test
 	 */
+	#[Test]
 	function t00():void {self::assertTrue(class_exists(Resp::class));}
 
 	/**
 	 * 2026-12-27
 	 * "Refactor PayMe response controller and PHP 7.1-compatible test for 4.0.6":
 	 * https://github.com/mage2pro/alignet/issues/28
+	 * 2026-12-31
+	 * "Clean up Alignet Response controller and test to mage2pro conventions":
+	 * https://github.com/mage2pro/alignet/issues/30
 	 * @test
 	 */
+	#[Test]
 	function t01():void {
 		$rcDg = new RC(DG::class); /** @var RC $rcDg */
 		$rcResp = new RC(Resp::class); /** @var RC $rcResp */
@@ -58,13 +67,16 @@ final class Response extends _P {
 			return true;
 		});
 		try {
-			new DG($this->createMock(EOI::class), $this->createMock(DT::class), $this->createMock(S::class));
+			# 2026-12-31
+			# "Clean up Alignet Response controller and test to mage2pro conventions":
+			# https://github.com/mage2pro/alignet/issues/30
+			new DG(self::createStub(EOI::class), self::createStub(DT::class), self::createStub(S::class));
 			new Resp(
-				$this->createMock(Ctx::class)
-				,$this->createMock(S::class)
-				,$this->createMock(PF::class)
-				,$this->createMock(OF::class)
-				,$this->createMock(IOR::class)
+				self::createStub(Ctx::class)
+				,self::createStub(S::class)
+				,self::createStub(PF::class)
+				,self::createStub(OF::class)
+				,self::createStub(IOR::class)
 			);
 		}
 		finally {restore_error_handler();}
@@ -75,15 +87,22 @@ final class Response extends _P {
 	 * 2026-12-27
 	 * "Refactor PayMe response controller and PHP 7.1-compatible test for 4.0.6":
 	 * https://github.com/mage2pro/alignet/issues/28
+	 * 2026-12-31
+	 * "Clean up Alignet Response controller and test to mage2pro conventions":
+	 * https://github.com/mage2pro/alignet/issues/30
 	 * @test
 	 */
+	#[Test]
 	function t02():void {
+		# 2026-12-31
+		# "Clean up Alignet Response controller and test to mage2pro conventions":
+		# https://github.com/mage2pro/alignet/issues/30
 		$resp = new Resp(
-			$this->createMock(Ctx::class)
-			,$this->createMock(S::class)
-			,$this->createMock(PF::class)
-			,$this->createMock(OF::class)
-			,$this->createMock(IOR::class)
+			self::createStub(Ctx::class)
+			,self::createStub(S::class)
+			,self::createStub(PF::class)
+			,self::createStub(OF::class)
+			,self::createStub(IOR::class)
 		); /** @var Resp $resp */
 		# 2026-12-27
 		# "Harden Dfe\Alignet\Test\CaseT\Response for PHPUnit duration budget":
@@ -104,7 +123,10 @@ final class Response extends _P {
 			,'authorizationResult' => '00'
 			,'purchaseOperationNumber' => '00000042'
 		], 42, $conn, 'payme_log');
-		self::assertSame([['payme_log', ['purchaseOperationNumber = ?' => 42]]], $delCalls);
+		# 2026-12-31
+		# "Clean up Alignet Response controller and test to mage2pro conventions":
+		# https://github.com/mage2pro/alignet/issues/30
+		self::assertSame([['payme_log', ['? = purchaseOperationNumber' => 42]]], $delCalls);
 		self::assertSame(1, count($insCalls));
 		self::assertSame('payme_log', $insCalls[0][0]);
 		self::assertSame(29, count($insCalls[0][1]));
@@ -123,25 +145,4 @@ final class Response extends _P {
 	 * @used-by \PHPUnit\Framework\TestCase::runBare()
 	 */
 	protected function setUp():void {}
-
-	/**
-	 * 2026-12-27
-	 * "Harden Dfe\Alignet\Test\CaseT\Response for PHPUnit duration budget":
-	 * https://github.com/mage2pro/alignet/issues/29
-	 * @override
-	 * @see \PHPUnit\Framework\TestCase::setUpBeforeClass()
-	 * @used-by \PHPUnit\Framework\TestCase::run()
-	 */
-	static function setUpBeforeClass():void {
-		class_exists(Resp::class);
-		class_exists(DG::class);
-		class_exists(EOI::class);
-		class_exists(S::class);
-		class_exists(Ctx::class);
-		class_exists(DT::class);
-		class_exists(PF::class);
-		class_exists(OF::class);
-		interface_exists(IAdapter::class);
-		interface_exists(IOR::class);
-	}
 }
